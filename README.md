@@ -17,7 +17,14 @@ You need a computer with Node.js 18 or newer, on the same Wi-Fi as the TV and th
 3. Tap Start camera, stand the phone sideways under the TV with its screen facing you, and step back.
 4. Hold a wave over a game.
 
-If the TV or phone cannot open the page, allow Node through the computer's firewall (ports 8080 and 8443).
+The server window lists each device when it gets through. If the TV says it cannot find the server and nothing is
+listed, the computer's firewall is blocking it. On Windows, run this in PowerShell as administrator:
+
+    Get-NetFirewallRule -DisplayName "*node*" | Where-Object { $_.Direction -eq "Inbound" -and $_.Action -eq "Block" } | Disable-NetFirewallRule
+    New-NetFirewallRule -DisplayName "Wave TV games" -Direction Inbound -Protocol TCP -LocalPort 8080,8443 -RemoteAddress LocalSubnet -Action Allow
+
+The first line turns off any old rule that blocks Node. The second lets in only devices on your own network.
+A VPN on the computer can also block them, so try pausing it.
 If the computer has several network addresses and it picks the wrong one, choose it yourself:
 
 - Windows PowerShell: `$env:HOST="192.168.1.20"; npm start`

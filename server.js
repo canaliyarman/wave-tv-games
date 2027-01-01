@@ -2,7 +2,7 @@
 /* Runs on any computer at home. Two doors:
    http  :8080  the TV opens this
    https :8443  phones open this (browsers only allow the camera over https) */
-const http = require('http'), https = require('https'), fs = require('fs'), os = require('os'), path = require('path');
+const http = require('http'), https = require('https'), net = require('net'), fs = require('fs'), os = require('os'), path = require('path');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const selfsigned = require('selfsigned');
@@ -22,6 +22,12 @@ const lan = Object.entries(os.networkInterfaces())
   .sort((a, b) => a.rank - b.rank);
 const HOST = process.env.HOST || (lan[0] && lan[0].ip) || 'localhost';
 const EYE_URL = `https://${HOST}:${EYE_PORT}/`;
+
+const met = new Set();
+function hello(socket, door) { // say when a device first gets through, so a firewall problem is easy to tell apart
+  const ip = (socket.remoteAddress || '').replace(/^::ffff:/, ''), key = ip + door;
+  if (ip && !met.has(key)) { met.add(key); console.log(`  ${ip} reached the ${door}`); }
+}
 
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2' };
 const send = (res, code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
@@ -90,12 +96,24 @@ async function certificate() {
 }
 
 (async () => {
-  const tv = http.createServer(async (req, res) => {
+  const cert = await certificate();
+  const tvPage = async (req, res) => {
     const url = req.url.split('?')[0];
     if (url === '/join.json') return send(res, 200, 'application/json', JSON.stringify({ url: EYE_URL, svg: await QRCode.toString(EYE_URL, { type: 'svg', margin: 1 }) }));
     serve(res, url, 'tv.html');
+  };
+  const plain = http.createServer(tvPage), secure = https.createServer(cert, tvPage);
+  secure.on('tlsClientError', () => {});
+  // Some TV browsers quietly try https first, so the TV door answers both on one port.
+  const tv = net.createServer(s => {
+    s.on('error', () => {});
+    s.once('data', first => {
+      const tls = first[0] === 22; // 22 opens every https connection
+      hello(s, tls ? 'TV page (over https)' : 'TV page');
+      s.pause(); s.unshift(first); (tls ? secure : plain).emit('connection', s); process.nextTick(() => s.resume());
+    });
   });
-  new WebSocketServer({ server: tv, path: '/tv', maxPayload: 2048, perMessageDeflate: false }).on('connection', ws => {
+  for (const server of [plain, secure]) new WebSocketServer({ server, path: '/tv', maxPayload: 2048, perMessageDeflate: false }).on('connection', ws => {
     ws._socket.setNoDelay(true);
     ws.flight = 0; ws.waiting = new Map();
     tvs.add(ws); ws.send(JSON.stringify(setup()));
@@ -104,7 +122,7 @@ async function certificate() {
   });
 
   const polled = new Map(); // phones whose browser refuses a socket on a home-made certificate
-  const eyeServer = https.createServer(await certificate(), (req, res) => {
+  const eyeServer = https.createServer(cert, (req, res) => {
     const [url, query] = req.url.split('?');
     if (req.method !== 'POST' || url !== '/f') return serve(res, url, 'phone.html');
     const id = new URLSearchParams(query).get('id') || '', parts = []; let size = 0;
@@ -118,6 +136,8 @@ async function certificate() {
       send(res, 200, 'application/json', JSON.stringify(eye.outbox.splice(0)));
     });
   });
+  eyeServer.on('tlsClientError', () => {});
+  eyeServer.on('connection', s => hello(s, 'phone page'));
   new WebSocketServer({ server: eyeServer, path: '/eye', maxPayload: 2048, perMessageDeflate: false }).on('connection', ws => {
     ws._socket.setNoDelay(true);
     const eye = { ws, seen: Date.now(), outbox: [] };
@@ -140,5 +160,6 @@ async function certificate() {
       const run = ip => process.platform === 'win32' ? `$env:HOST="${ip}"; npm start` : `HOST=${ip} npm start`;
       console.log(`  If the TV cannot open that, stop with Ctrl+C and run:  ${run('<address>')}\n  using one of: ${others.map(a => `${a.ip} (${a.name})`).join(', ')}\n`);
     }
+    console.log('  Waiting for the TV. Each device is listed here when it gets through:');
   }));
 })();

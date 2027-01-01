@@ -38,7 +38,7 @@ canvas{position:absolute;left:0;top:0;width:100vw;height:56.25vw}
   x.open('GET', 'join.json'); x.send();
 
   function connect() {
-    ws = new WebSocket('ws://' + location.host + '/tv');
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/tv');
     ws.binaryType = 'arraybuffer';
     ws.onmessage = function (e) {
       if (typeof e.data !== 'string') { var b = new Uint8Array(e.data); game.receive(b[0], b[1], b, 4); ws.send(ok); return; }
