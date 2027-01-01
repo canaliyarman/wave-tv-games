@@ -11,9 +11,16 @@ const TV_PORT = +process.env.TV_PORT || 8080, EYE_PORT = +process.env.EYE_PORT |
 const COLS = 64, ROWS = 36, HEAD = 4, MAX_EYES = 4;
 const frameSize = cols => HEAD + Math.ceil(cols * ROWS / 2) + Math.ceil(cols * ROWS / 8);
 
-const lan = Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => a.address);
-const rank = ip => /^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : 2;
-const HOST = process.env.HOST || lan.sort((a, b) => rank(a) - rank(b))[0] || 'localhost';
+// Best guess at the address the TV can reach: home ranges first, virtual machine and VPN adapters last.
+const VIRTUAL = /vmware|vmnet|virtualbox|vbox|vethernet|hyper-v|wsl|docker|^br-|^veth|virbr|tailscale|zerotier|hamachi|vpn|^tun|^tap|^utun|wireguard|^wg/i;
+const rank = (name, ip) => (VIRTUAL.test(name) ? 100 : 0) +
+  (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) || /^169\.254\./.test(ip) ? 50 : 0) + // Tailscale and similar, or no address given
+  (/\.1$/.test(ip) ? 10 : 0) + // .1 is normally the router, or this computer's side of a virtual network
+  (/^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : 2);
+const lan = Object.entries(os.networkInterfaces())
+  .flatMap(([name, list]) => list.filter(a => a.family === 'IPv4' && !a.internal).map(a => ({ name, ip: a.address, rank: rank(name, a.address) })))
+  .sort((a, b) => a.rank - b.rank);
+const HOST = process.env.HOST || (lan[0] && lan[0].ip) || 'localhost';
 const EYE_URL = `https://${HOST}:${EYE_PORT}/`;
 
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2' };
@@ -128,6 +135,10 @@ async function certificate() {
   for (const [s, p] of [[tv, TV_PORT], [eyeServer, EYE_PORT]]) s.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${p} is busy. Set TV_PORT or EYE_PORT to another number.` : e.message); process.exit(1); });
   tv.listen(TV_PORT, () => eyeServer.listen(EYE_PORT, () => {
     console.log(`\n  On the TV browser:  http://${HOST}:${TV_PORT}\n  On each phone:      scan the code on the TV, or ${EYE_URL}\n`);
-    if (lan.length > 1) console.log(`  If the TV cannot open that, try HOST=<address> with one of: ${lan.join(', ')}\n`);
+    const others = lan.filter(a => a.ip !== HOST);
+    if (others.length) {
+      const run = ip => process.platform === 'win32' ? `$env:HOST="${ip}"; npm start` : `HOST=${ip} npm start`;
+      console.log(`  If the TV cannot open that, stop with Ctrl+C and run:  ${run('<address>')}\n  using one of: ${others.map(a => `${a.ip} (${a.name})`).join(', ')}\n`);
+    }
   }));
 })();

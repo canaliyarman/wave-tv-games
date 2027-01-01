@@ -18,7 +18,10 @@ You need a computer with Node.js 18 or newer, on the same Wi-Fi as the TV and th
 4. Hold a wave over a game.
 
 If the TV or phone cannot open the page, allow Node through the computer's firewall (ports 8080 and 8443).
-If the computer has several network addresses, pick one: `HOST=192.168.1.20 npm start`.
+If the computer has several network addresses and it picks the wrong one, choose it yourself:
+
+- Windows PowerShell: `$env:HOST="192.168.1.20"; npm start`
+- Mac or Linux: `HOST=192.168.1.20 npm start`
 
 ## Players
 
