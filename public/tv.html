@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Wave</title>
+<meta name="viewport" content="width=device-width">
+<style>
+/* Old TV browsers: no gap, inset, clamp, aspect-ratio or grid tricks here on purpose. */
+@font-face{font-family:"Lilita One";src:url(lilita.woff2) format("woff2")}
+html,body{margin:0;height:100%;background:#22060f;overflow:hidden;color:#22060f;font-family:"Lilita One","Arial Black",Arial,sans-serif}
+canvas{position:absolute;left:0;top:0;width:100vw;height:56.25vw}
+#join{position:absolute;left:0;top:0;width:100vw;height:56.25vw;background:#ffc91f}
+#join h1{position:absolute;left:6vw;top:5vw;margin:0;font-size:6.4vw;line-height:1;font-weight:400;width:46vw}
+#join ol{position:absolute;left:6vw;top:22vw;margin:0;padding:0;list-style:none;font-size:2.7vw;line-height:1.2;width:42vw}
+#join li{margin-bottom:2vw;padding-left:5.6vw;position:relative}
+#join b{position:absolute;left:0;top:-.5vw;width:4vw;height:4vw;line-height:4vw;text-align:center;background:#e8236b;color:#fff;border-radius:50%;font-weight:400}
+#qr{position:absolute;right:6vw;top:6vw;width:34vw;height:34vw;background:#fff;border:.9vw solid #22060f;border-radius:2vw;overflow:hidden}
+#qr svg{width:100%;height:100%;display:block}
+#url{position:absolute;right:4vw;top:44vw;width:40vw;text-align:center;font-size:2.2vw}
+#lost{position:absolute;left:25vw;top:22vw;width:50vw;padding:2vw 0;text-align:center;font-size:3.4vw;background:#ffc91f;border:.7vw solid #22060f;border-radius:2vw;display:none}
+#stats{position:absolute;left:1vw;bottom:1vw;padding:.8vw 1.2vw;background:#22060f;color:#fff;font:1.5vw/1.5 Arial,sans-serif;white-space:pre;display:none}
+#tap{position:absolute;right:0;bottom:0;width:9vw;height:6vw;background:transparent;border:0}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="join"><h1>Your phone is the camera</h1>
+<ol><li><b>1</b>Scan the code with a phone</li><li><b>2</b>Stand the phone under the TV, screen facing you</li><li><b>3</b>Step back and wave</li></ol>
+<div id="qr"></div><div id="url"></div></div>
+<div id="lost">Lost the phone. Is its screen still on?</div>
+<div id="stats"></div><button id="tap" aria-label="Show timing"></button>
+<script src="engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); };
+  var game = new window.Game($('c')), ws, phones = 0, rtt = 0, eyeMs = 0, show = false, joinOn = true, lostOn = false, ok = new Uint8Array(1);
+  window.game = game;
+  if (document.fonts && document.fonts.load) document.fonts.load('40px "Lilita One"').then(function () { game.clearWords(); }, function () {});
+
+  var x = new XMLHttpRequest();
+  x.onload = function () { var j = JSON.parse(x.responseText); $('qr').innerHTML = j.svg; $('url').textContent = j.url; };
+  x.open('GET', 'join.json'); x.send();
+
+  function connect() {
+    ws = new WebSocket('ws://' + location.host + '/tv');
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = function (e) {
+      if (typeof e.data !== 'string') { var b = new Uint8Array(e.data); game.receive(b[0], b[1], b, 4); ws.send(ok); return; }
+      var m = JSON.parse(e.data);
+      if (m.type === 'setup') {
+        if (m.phones && !phones) game.menu();
+        phones = m.phones; if (m.players !== game.getState().players) game.setPlayers(m.players);
+      }
+      if (m.type === 'pong') { rtt = performance.now() - m.t; eyeMs = m.ms; }
+    };
+    ws.onclose = function () { phones = 0; setTimeout(connect, 1000); };
+  }
+  connect();
+  setInterval(function () {
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', t: performance.now() }));
+    if (!show) return;
+    var s = game.stats;
+    $('stats').textContent = 'TV draws          ' + s.fps + ' fps, ' + s.drawMs.toFixed(1) + ' ms each, ' + Math.round(1280 * s.scale) + ' wide' +
+      '\nPhone sends     ' + s.inputHz + ' pictures a second' +
+      '\nPhone and back  ' + Math.round(rtt) + ' ms over Wi-Fi\nPhone thinks      ' + eyeMs.toFixed(1) + ' ms';
+  }, 1000);
+  function toggle() { show = !show; $('stats').style.display = show ? 'block' : 'none'; }
+  $('tap').onclick = function (e) { e.stopPropagation(); toggle(); };
+  document.onkeydown = function (e) { if (e.key === 'd' || e.keyCode === 457) toggle(); };
+  document.onclick = function () { var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) { var p = f.call(d); if (p && p.catch) p.catch(function () {}); } };
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    var join = phones === 0, lost = !join && game.stats.age > 2500;
+    if (join !== joinOn) { joinOn = join; $('join').style.display = join ? 'block' : 'none'; }
+    if (lost !== lostOn) { lostOn = lost; $('lost').style.display = lost ? 'block' : 'none'; }
+    if (!join) game.tick();
+  })();
+})();
+</script></body></html>

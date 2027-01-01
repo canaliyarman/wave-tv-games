@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Wave camera</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Lilita One";src:url(lilita.woff2) format("woff2")}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#ffc91f;color:#22060f;font:17px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));text-align:center}
+h1{font:400 clamp(30px,9vmin,52px)/1.05 "Lilita One",sans-serif;margin:0;text-wrap:balance}p{margin:0;max-width:34ch}
+button{font:400 22px "Lilita One",sans-serif;min-height:56px;padding:0 26px;border:4px solid #22060f;border-radius:16px;background:#fff;color:inherit}
+button.go{background:#e8236b;color:#fff;font-size:28px;min-height:72px}button[aria-pressed=true]{background:#22060f;color:#fff}
+button:focus-visible{outline:4px solid #1b4dff;outline-offset:3px}
+canvas{image-rendering:pixelated;border:5px solid #22060f;border-radius:14px;max-width:100%;max-height:56vh;background:#22060f}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}[hidden]{display:none!important}
+</style></head><body>
+<div id="a"><h1>This phone is the camera</h1></div>
+<p id="msg">Nothing is recorded. Only a 64 by 36 dot picture goes to your TV.</p>
+<button class="go" id="go">Start camera</button>
+<canvas id="v" hidden></canvas>
+<div class="row" id="opts" hidden><button id="p1" aria-pressed="true">1 player</button><button id="p2" aria-pressed="false">2 players</button><button id="flip">Flip camera</button></div>
+<video id="cam" playsinline muted style="position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<script src="eye.js"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), video = $('cam'), view = $('v'), vx = view.getContext('2d');
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  const pal = ['#ff3d81', '#2f6bff', '#ff8a00', '#00b27a'];
+  let facing = 'user', stream, eye, slot, ws, post = false, busy = 0, ms = 0, seq = 0, lastT = 0, flight = 0, running = false;
+
+  const say = t => { $('msg').textContent = t; };
+  function onMsg(m) {
+    if (m.type === 'ack') { flight--; return; }
+    if (m.type === 'slot') {
+      slot = m; eye = new Eye(m.cols, 36); view.width = m.cols; view.height = 36;
+      view.style.width = m.cols > 40 ? '88vw' : '50vw';
+      $('p1').hidden = $('p2').hidden = m.phones > 1;
+      $('p1').setAttribute('aria-pressed', m.players === 1); $('p2').setAttribute('aria-pressed', m.players === 2);
+      if (running) tip();
+    }
+    if (m.type === 'ping') sendJSON({ type: 'pong', t: m.t, ms });
+  }
+  function tip() {
+    const tall = innerHeight > innerWidth;
+    say(slot.phones === 1 && tall ? 'Turn the phone sideways so it sees more of the room. Stand it under the TV.' : 'Stand the phone under the TV, then step back until your hands fit.');
+  }
+  async function push(body, type) { // used when the browser will not open a socket
+    try {
+      const r = await fetch('/f?id=' + id, { method: 'POST', body, headers: { 'content-type': type } });
+      if (r.status === 503) return say('Four phones are already playing.');
+      (await r.json()).forEach(onMsg);
+    } catch { say('Lost the game computer. Is it still on?'); await new Promise(r => setTimeout(r, 1000)); }
+  }
+  function sendJSON(m) { const s = JSON.stringify(m); if (post) push(s, 'application/json'); else if (ws && ws.readyState === 1) ws.send(s); }
+  function connect() {
+    ws = new WebSocket('wss://' + location.host + '/eye');
+    ws.binaryType = 'arraybuffer';
+    let opened = false;
+    const fall = setTimeout(() => { if (!opened) { ws.onclose = null; ws.close(); usePost(); } }, 2500);
+    ws.onopen = () => { opened = true; flight = 0; clearTimeout(fall); };
+    ws.onmessage = e => onMsg(JSON.parse(e.data));
+    ws.onclose = e => {
+      clearTimeout(fall);
+      if (e.code === 4000) return say('Four phones are already playing.');
+      if (!opened) return usePost();
+      say('Reconnecting...'); slot = null; setTimeout(connect, 800);
+    };
+  }
+  function usePost() { post = true; push('', 'application/octet-stream'); setInterval(() => { if (!running) push('', 'application/octet-stream'); }, 1500); }
+
+  function frame() {
+    if (!running) return;
+    const t = performance.now();
+    if (slot && video.videoWidth && t - lastT > 28) {
+      lastT = t;
+      const out = eye.process(video, video.videoWidth, video.videoHeight, facing === 'user');
+      const pkt = new Uint8Array(4 + out.length);
+      pkt[0] = slot.col0; pkt[1] = slot.cols; pkt[2] = seq++ & 255; pkt.set(out, 4);
+      // never queue: if two pictures are still on their way, skip this one
+      if (post) { if (busy < 2) { busy++; push(pkt, 'application/octet-stream').finally(() => busy--); } }
+      else if (ws.readyState === 1 && flight < 2) { flight++; ws.send(pkt); }
+      ms += (performance.now() - t - ms) * 0.1;
+      if (!(seq & 3)) preview(out);
+    }
+    next();
+  }
+  const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame);
+  function preview(out) { // exactly what the TV receives
+    const n = slot.cols * 36, im = vx.createImageData(slot.cols, 36), bits = Math.ceil(n / 2), rgb = parseInt(pal[slot.index].slice(1), 16);
+    for (let i = 0; i < n; i++) {
+      const l = (i & 1 ? out[i >> 1] >> 4 : out[i >> 1] & 15) / 15, hot = out[bits + (i >> 3)] >> (i & 7) & 1;
+      for (let c = 0; c < 3; c++) { const p = rgb >> (16 - c * 8) & 255; im.data[i * 4 + c] = hot ? [255, 221, 31][c] : l < .5 ? p * l * 2 : p + (255 - p) * (l * 2 - 1); }
+      im.data[i * 4 + 3] = 255;
+    }
+    vx.putImageData(im, 0, 0);
+  }
+  async function start() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } } }); }
+    catch (e) { running = false; $('go').hidden = false; return say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it in the browser settings for this page, then try again.' : 'This phone did not give us a camera: ' + e.message); }
+    video.srcObject = stream; await video.play();
+    $('go').hidden = true; $('a').hidden = true; view.hidden = $('opts').hidden = false;
+    if (!running) { running = true; next(); }
+    if (slot) tip();
+    try { await navigator.wakeLock.request('screen'); } catch { /* older phones */ }
+  }
+  $('go').onclick = start;
+  $('flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; start(); };
+  $('p1').onclick = () => sendJSON({ type: 'solo', players: 1 }); $('p2').onclick = () => sendJSON({ type: 'solo', players: 2 });
+  addEventListener('resize', () => running && slot && tip());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && running) start(); });
+  connect();
+}
+</script></body></html>

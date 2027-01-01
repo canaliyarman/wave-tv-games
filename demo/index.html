@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>MoveDeck redesign</title>
+<meta name="claude:search" content="A playable redesign of a TV party game where your phone is the camera, in the spirit of EyeToy. Wave with a pointer, finger or your own camera to swat flies or wipe windows on a drawn TV, then see why TV browsers lag and how this version avoids it. Bright yellow living room, blocky pink and blue players. Also: motion game, phone as controller, Samsung TV browser game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Lilita+One&display=swap">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#ffc91f,#3a2800);--ink:light-dark(#22060f,#fff1c9);--paper:light-dark(#fff,#1b0a11);--line:light-dark(#22060f,#fff1c9);--btn:light-dark(#fff,#22060f);--soft:light-dark(#ffe38a,#553c05)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+h1,h2,h3,button,.big{font-family:"Lilita One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:14px}h3{font-size:22px}
+p{margin:10px 0 0;max-width:62ch}a{color:inherit;text-underline-offset:3px}
+button{font-size:18px;min-height:46px;padding:0 16px;color:var(--ink);background:var(--btn);border:3px solid var(--line);border-radius:12px;cursor:pointer}
+button[aria-pressed=true]{background:#e8236b;color:#fff}button:focus-visible,canvas:focus-visible{outline:4px solid #1b4dff;outline-offset:3px}
+#top{padding-bottom:0;position:relative}
+#top .in{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.tv{background:#17080d;border-radius:16px;padding:10px 10px 20px;box-shadow:0 0 0 3px #22060f,14px 14px 0 light-dark(#e5a900,#241800)}
+.tv canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:6px;touch-action:none;cursor:grab;background:#22060f}
+.stand{height:86px;position:relative}.stand::before{content:"";position:absolute;left:50%;top:0;width:34%;height:86px;margin-left:-17%;background:#17080d;clip-path:polygon(38% 0,62% 0,64% 82%,100% 90%,100% 100%,0 100%,0 90%,36% 82%)}
+.phone{position:absolute;right:7%;bottom:0;width:112px;background:#17080d;border:3px solid #17080d;border-radius:9px;padding:3px 9px;transform:rotate(-2deg);transform-origin:bottom}
+.phone canvas{display:block;width:100%;image-rendering:pixelated;border-radius:3px}
+.shelf{height:34px;background:#e8236b;margin:0 calc(-1*max(5vw,16px));border-top:5px solid #22060f}
+.ctl{display:flex;flex-wrap:wrap;gap:16px 22px;margin-top:20px}.ctl div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ctl span{flex-basis:100%;font-weight:600;font-size:15px}
+#note{min-height:1.55em;font-weight:600}
+@media(max-width:999px){.say{display:contents}.ctl{order:2;margin:0}#note{order:3;margin:0 0 20px}.say p:first-of-type{margin:-8px 0 0}.stand{border-bottom:5px solid var(--line)}}
+@media(min-width:1000px){#top .in{grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:44px;align-items:end}.say{padding-bottom:36px}.ctl{flex-direction:column}}
+.paper{background:var(--paper)}
+.why{list-style:none;padding:0;margin:26px 0 0;border-top:3px solid var(--line)}
+.why li{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 30px;padding:20px 0;border-bottom:3px solid var(--line)}
+.why p{margin:0;font-size:16px}.why b{display:block;font-size:14px;font-weight:600;opacity:.75}
+.blue{background:#1b4dff;color:#fff}.blue canvas{width:100%;display:block;aspect-ratio:16/9;image-rendering:pixelated;border:4px solid #06123a;border-radius:10px;background:#06123a}
+.path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:26px}.path p{font-size:16px;margin-top:6px}.path h3{margin-top:12px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px;border-top:3px solid #fff;padding-top:22px}.big{font-size:clamp(34px,5vw,56px)}.nums p{margin-top:6px;font-size:16px}
+.shots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:26px 22px;margin-top:26px}figure{margin:0;grid-column:span 2}figure.w{grid-column:span 3}
+.shots img{width:100%;height:auto;display:block;border:4px solid #22060f;border-radius:12px}figcaption{margin-top:8px;font-size:16px}
+ol.go{margin:20px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}ol.go li{background:var(--soft);border-radius:14px;padding:18px}
+pre{overflow-x:auto;background:#22060f;color:#ffe38a;padding:12px 14px;border-radius:10px;font-size:15px;margin:12px 0 0}
+small{display:block;font-size:14px;margin-top:22px;max-width:80ch}
+@media(max-width:760px){.path{grid-template-columns:repeat(2,minmax(0,1fr))}.why li,ol.go{grid-template-columns:minmax(0,1fr)}figure,figure.w{grid-column:span 6}.nums{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<section class="band" id="top"><div class="in">
+<div class="say"><h1>The phone sees. The TV only draws.</h1>
+<p>An unofficial redesign of MoveDeck, built so a slow TV browser can keep up. Move your pointer or finger over the screen to wave.</p>
+<div class="ctl">
+<div role="group" aria-label="Game"><span>Game</span><button id="g-shoo">Shoo!</button><button id="g-wipe">Squeegee</button></div>
+<div role="group" aria-label="Players"><span>Players</span><button id="n1" aria-pressed="false">1</button><button id="n2" aria-pressed="true">2</button></div>
+<div role="group" aria-label="Added delay"><span>Add lag, to feel the difference</span><button id="d0" aria-pressed="true">None</button><button id="d150" aria-pressed="false">150 ms</button><button id="d350" aria-pressed="false">350 ms</button></div>
+<div><button id="cam" aria-pressed="false">Play with my camera</button></div></div>
+<p id="note" role="status">You are pink. Blue plays by itself.</p></div>
+<div><div class="tv"><canvas id="c" aria-label="The game. Move over it to wave."></canvas></div>
+<div class="stand"><div class="phone"><canvas id="mini" width="64" height="36" aria-label="What the phone sends"></canvas></div></div></div>
+</div><div class="shelf"></div></section>
+
+<section class="band paper"><div class="in"><h2>Which kind of lag did you have?</h2>
+<p>I could not open MoveDeck itself, so this is a diagnosis by symptom, not a review of its code. Smart-home devices are the least likely cause: they rarely use enough Wi-Fi to matter. The TV browser is the first suspect.</p>
+<ul class="why">
+<li><h3>Everything stutters, even the menu</h3><p><b>Likely cause</b>The TV cannot draw the page fast enough. TV chips are weak and the browser is years old: Samsung lists Chromium 69 for 2020 sets and 94 for 2023.</p><p><b>In this version</b>One canvas, pictures drawn once then copied, no blur or video. If frames run late, it lowers its own resolution.</p></li>
+<li><h3>Smooth, but always behind you</h3><p><b>Likely cause</b>Motion travels through a distant server, waits in a queue, or the TV spends time on picture processing.</p><p><b>In this version</b>The game runs inside your home. If Wi-Fi stalls, old pictures are dropped and only the newest is sent, so delay does not build up.</p></li>
+<li><h3>Fine, then it jumps</h3><p><b>Likely cause</b>Wi-Fi hiccups, often from a TV far from the router or on the crowded 2.4 GHz band.</p><p><b>In this version</b>Each picture is about one network packet, so there is little to lose. A cable to the TV helps most.</p></li>
+</ul></div></section>
+
+<section class="band blue"><div class="in"><h2>What happens to one camera picture</h2>
+<div class="path">
+<div><canvas id="s1" width="320" height="180"></canvas><h3>Phone looks</h3><p>The camera picture stays on the phone.</p></div>
+<div><canvas id="s2" width="64" height="36"></canvas><h3>Phone shrinks it</h3><p>To 64 by 36 dots in 16 shades.</p></div>
+<div><canvas id="s3" width="64" height="36"></canvas><h3>Phone marks motion</h3><p>Dots that changed since the last picture. No AI model to load.</p></div>
+<div><canvas id="s4" width="320" height="180"></canvas><h3>TV draws</h3><p>It stretches the dots and adds the flies.</p></div></div>
+<div class="nums"><div><div class="big">1,440</div><p>bytes for each picture, motion included</p></div><div><div class="big">0.35</div><p>megabits a second at 30 pictures a second, under a third of a modest 1.5 megabit video call</p></div><div><div class="big">14 ms</div><p>to paint the busiest frame on a test machine slowed six times with no graphics chip. The limit for 60 frames a second is 16.7.</p></div></div>
+</div></section>
+
+<section class="band paper"><div class="in"><h2>Scan, step back, wave</h2><p>These are captures from the working version, with a cartoon standing in for the camera.</p>
+<div class="shots">
+<figure class="w"><img src="join.jpg" alt="Yellow TV screen with a large code and three steps" width="1280" height="720"><figcaption>The TV shows one code and three steps.</figcaption></figure>
+<figure class="w"><img src="menu.jpg" alt="Two players with round game buttons at the top corners filling up as they wave" width="1280" height="720"><figcaption>Hold a wave over a game to start it, as EyeToy did.</figcaption></figure>
+<figure><img src="phone.jpg" alt="Phone screen showing the blocky picture it sends" width="740" height="360"><figcaption>The phone shows exactly what it sends, so you can line yourselves up.</figcaption></figure>
+<figure><img src="shoo.jpg" alt="Flies hovering over a pink and a blue player" width="1280" height="720"><figcaption>Shoo! Both players get the same flies at the same moment.</figcaption></figure>
+<figure><img src="wipe.jpg" alt="Players wiping foam off the screen" width="1280" height="720"><figcaption>Squeegee. Wipe your half clean, then it soaps up again.</figcaption></figure>
+</div><p>One phone can watch two people side by side. Up to four phones can join, and each gets its own strip of the TV.</p></div></section>
+
+<section class="band"><div class="in"><h2>Try it on your own TV</h2>
+<ol class="go"><li><h3>Start it on a computer</h3><p>Download this repository, install Node.js, then run this in the folder.</p><pre>npm install
+npm start</pre></li><li><h3>Open it on the TV</h3><p>Type the http address it prints into the Samsung browser. Press OK once for full screen.</p></li><li><h3>Scan with the phone</h3><p>The phone warns once about the certificate, because your own computer made it. Continue, then start the camera.</p></li></ol>
+<p>If it still feels slow, press the bottom right corner of the TV page. It shows the TV frame rate, the Wi-Fi delay and the phone's own time, so you can see which one is at fault.</p>
+<small>Tested in desktop Chromium with a simulated camera, not yet on a Samsung TV or a real phone. The TV code avoids anything newer than 2015 JavaScript, so it should suit sets from about 2018. Browser versions are from <a href="https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html">Samsung's web engine table</a>, as quoted by a search result. Not connected to MoveDeck or Sony.</small>
+</div></section>
+
+<script src="../public/eye.js"></script><script src="puppet.js"></script><script src="../public/engine.js"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), cv = $('c'), game = new Game(cv), eye = new Eye(64, 36), doll = new Puppet();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let n = 2, delay = 0, queue = [], video = null, lastT = 0, lastEye = 0, touched = -1e9, turn = 0, seen = true, thumbs = 0;
+  const ptr = new Map(), press = (ids, on) => ids.forEach(i => $(i).setAttribute('aria-pressed', i === on));
+  const ease = (h, x, y, dt, v) => { const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy), s = Math.min(1, v * dt / (d || 1)); h.x += dx * s; h.y += dy * s; };
+
+  game.setPlayers(n); game.start('shoo');
+  game.onstate = s => { if (s === 'over' || s === 'menu') turn++; };
+  document.fonts.load('40px "Lilita One"').then(() => game.clearWords(), () => {});
+
+  function bot(p, t, dt) { // plays by itself until you reach in
+    const s = game.getState(), w = 1 / n, h = doll.hands[p], mid = (p + .5) * w, v = p ? 1.1 : 1.7;
+    const rest = i => ease(h[i], mid + (i ? 1 : -1) * .1, .74 + Math.sin(t * 2 + i) * .02, dt, 1);
+    if (s.state === 'menu' || s.state === 'over') {
+      const right = s.state === 'menu' ? turn % 4 > 1 : turn % 3 === 2, who = n === 1 ? 0 : right ? 1 : 0;
+      if (p !== who) { rest(0); rest(1); return; }
+      const k = right ? 1 : 0; rest(1 - k);
+      ease(h[k], (right ? 1070 : 210) / 1280 + Math.sin(t * 11) * .045, .35 + Math.cos(t * 9) * .05, dt, 2.2);
+    } else if (s.state === 'play' && s.game === 'wipe') {
+      for (const i of [0, 1]) ease(h[i], (p + (i ? .74 : .26) + .2 * Math.sin(t * 5.1 + i * 2)) * w, .5 + .42 * Math.sin(t * (p ? 1.25 : 1.5) + i), dt, v * 1.3);
+    } else if (s.state === 'play') {
+      for (const i of [0, 1]) {
+        let best = null, bd = .5;
+        for (const b of game.bugs) if (b.on && !b.wasp && b.lane === p && b.t > .5 && (b.x / 1280 > mid) === !!i) { const d = Math.hypot(b.x / 1280 - h[i].x, b.y / 720 - h[i].y); if (d < bd) { bd = d; best = b; } }
+        if (best) ease(h[i], best.x / 1280 + Math.sin(t * 20) * .02, best.y / 720 + Math.cos(t * 17) * .03, dt, v); else rest(i);
+      }
+    } else { rest(0); rest(1); }
+  }
+  function steer(t, dt) {
+    for (let p = 0; p < n; p++) {
+      const mine = [...ptr.values()].filter(q => (n === 1 ? 0 : q.p) === p);
+      if (mine.length) for (const q of mine) {
+        const mid = (p + .5) / n; if (q.hand == null || Math.abs(q.x - mid) > .05) q.hand = q.x > mid ? 1 : 0;
+        ease(doll.hands[p][q.hand], q.x, q.y, dt, 9); ease(doll.hands[p][1 - q.hand], mid + (q.hand ? -.1 : .1), .76, dt, 1);
+      } else if (p > 0 || (!calm && t * 1000 - touched > 2500)) bot(p, t, dt);
+    }
+  }
+  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const move = e => {
+    const [x, y] = at(e); let q = ptr.get(e.pointerId);
+    // a mouse is always you (pink); a second finger can take the blue side
+    if (!q) ptr.set(e.pointerId, q = { p: e.pointerType === 'mouse' ? 0 : x > .5 ? 1 : 0, hand: null });
+    const lo = n === 1 ? 0 : q.p / 2, hi = n === 1 ? 1 : lo + .5; q.x = Math.max(lo + .01, Math.min(hi - .01, x)); q.y = Math.max(.03, Math.min(.97, y)); touched = performance.now();
+  };
+  const gone = e => ptr.delete(e.pointerId);
+  cv.addEventListener('pointerdown', move); cv.addEventListener('pointermove', move);
+  for (const k of ['pointerleave', 'pointercancel']) cv.addEventListener(k, gone);
+  cv.addEventListener('pointerup', e => e.pointerType !== 'mouse' && gone(e));
+
+  const rgb = [[232, 35, 107], [38, 92, 255]], m2 = $('mini').getContext('2d'), x1 = $('s1').getContext('2d'), x2 = $('s2').getContext('2d'), x3 = $('s3').getContext('2d'), x4 = $('s4').getContext('2d');
+  const im2 = x2.createImageData(64, 36), im3 = x3.createImageData(64, 36), im0 = m2.createImageData(64, 36);
+  function show(out, src, w, h) {
+    for (let i = 0; i < 2304; i++) {
+      const l = (i & 1 ? out[i >> 1] >> 4 : out[i >> 1] & 15) / 15, hot = out[1152 + (i >> 3)] >> (i & 7) & 1, c = rgb[n === 2 && i % 64 > 31 ? 1 : 0], k = i * 4;
+      for (let j = 0; j < 3; j++) { im2.data[k + j] = l * 255; im3.data[k + j] = hot ? [255, 221, 31][j] : [6, 18, 58][j]; im0.data[k + j] = hot ? [255, 221, 31][j] : l < .5 ? c[j] * l * 2 : c[j] + (255 - c[j]) * (l * 2 - 1); }
+      im2.data[k + 3] = im3.data[k + 3] = im0.data[k + 3] = 255;
+    }
+    m2.putImageData(im0, 0, 0); x2.putImageData(im2, 0, 0); x3.putImageData(im3, 0, 0);
+    x1.save(); if (video) { x1.translate(320, 0); x1.scale(-1, 1); } const ch = Math.min(h, w * 9 / 16), cw = ch * 16 / 9; x1.drawImage(src, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 320, 180); x1.restore();
+    x4.drawImage(cv, 0, 0, 320, 180);
+  }
+  function loop(t) {
+    requestAnimationFrame(loop);
+    if (!seen || document.hidden) { lastT = t; return; }
+    const dt = Math.min(.05, (t - lastT) / 1000); lastT = t;
+    if (!video) steer(t / 1000, dt);
+    if (t - lastEye > 30 && (!video || video.videoWidth)) {
+      if (!video) doll.draw(n, (t - lastEye) / 1000);
+      lastEye = t;
+      const src = video || doll.canvas, w = video ? video.videoWidth : doll.w, h = video ? video.videoHeight : doll.h, out = eye.process(src, w, h, !!video);
+      queue.push([t + delay, delay ? out.slice() : out]);
+      if (!(thumbs++ & 1)) show(out, src, w, h);
+    }
+    while (queue.length && queue[0][0] <= t) game.receive(0, 64, queue.shift()[1], 0);
+    game.tick();
+  }
+  new IntersectionObserver(e => { seen = e.some(x => x.isIntersecting) || e.length === 0; }).observe(document.body);
+
+  $('g-shoo').onclick = () => game.start('shoo'); $('g-wipe').onclick = () => game.start('wipe');
+  const tell = () => { $('note').textContent = video ? 'Camera on. The picture stays in this page. Step back and wave.' : n === 1 ? 'You are pink. Leave it alone and it plays by itself.' : 'You are pink. Blue plays by itself.'; };
+  const people = k => { n = k; press(['n1', 'n2'], 'n' + k); game.setPlayers(k); tell(); };
+  $('n1').onclick = () => people(1); $('n2').onclick = () => people(2);
+  for (const d of [0, 150, 350]) $('d' + d).onclick = () => { delay = d; queue = []; press(['d0', 'd150', 'd350'], 'd' + d); };
+  $('cam').onclick = async () => {
+    const b = $('cam');
+    if (video) { video.srcObject.getTracks().forEach(t => t.stop()); video = null; b.setAttribute('aria-pressed', false); b.textContent = 'Play with my camera'; return tell(); }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } } });
+      const v = document.createElement('video'); v.muted = v.playsInline = true; v.srcObject = s; await v.play();
+      video = v; b.setAttribute('aria-pressed', true); b.textContent = 'Stop camera'; people(1); game.menu();
+    } catch (e) { $('note').textContent = e.name === 'NotFoundError' ? 'No camera found here. Your pointer still works.' : 'The camera is not available here. If you just allowed it, press the button again.'; }
+  };
+  requestAnimationFrame(loop);
+}
+</script></body></html>

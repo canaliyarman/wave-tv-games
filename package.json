@@ -1,0 +1,15 @@
+{
+  "name": "wave-tv-games",
+  "version": "0.1.0",
+  "description": "Camera party games for a TV browser. The phone sees, the TV only draws.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.4"
+  },
+  "private": true
+}
